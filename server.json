@@ -1,0 +1,137 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.odoral/wallapop-mcp",
+  "title": "Wallapop MCP",
+  "description": "Servidor MCP (stdio) no oficial para buscar y operar con Wallapop",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@odoral/wallapop-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "WALLAPOP_SESSION_COOKIE",
+          "description": "Cookie(s) del navegador con la sesión de Wallapop (por ejemplo __Secure-next-auth.session-token=eyJ...)",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "WALLAPOP_COOKIES_FILE",
+          "description": "Archivo de cookies exportado del navegador (JSON, Netscape cookies.txt o cabecera Cookie)",
+          "format": "filepath",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_ACCESS_TOKEN",
+          "description": "JWT de la API de Wallapop; evita el canje de la cookie",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "WALLAPOP_REFRESH_TOKEN",
+          "description": "Refresh token para renovar el JWT de la API",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "WALLAPOP_EMAIL",
+          "description": "Email para el login directo best-effort (Wallapop suele exigir CAPTCHA)",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_PASSWORD",
+          "description": "Contraseña para el login directo best-effort",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "WALLAPOP_DEFAULT_CITY",
+          "description": "Ciudad o país por defecto para búsquedas sin ubicación (madrid, barcelona, lisboa, italia…)",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_DEFAULT_LATITUDE",
+          "description": "Latitud por defecto; si se omite se usa la de WALLAPOP_DEFAULT_CITY",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_DEFAULT_LONGITUDE",
+          "description": "Longitud por defecto; si se omite se usa la de WALLAPOP_DEFAULT_CITY",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_SEARCH_COUNTRY",
+          "description": "País de búsqueda por defecto (ISO 3166-1 alfa-2, por ejemplo ES)",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_RATE_LIMIT_MS",
+          "description": "Pausa mínima entre peticiones en milisegundos (por defecto 300)",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_TIMEOUT_MS",
+          "description": "Timeout por petición en milisegundos (por defecto 20000)",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_READONLY",
+          "description": "Desactiva todas las herramientas de escritura (por defecto false)",
+          "format": "boolean",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_PERSIST_SESSION",
+          "description": "Guarda la sesión renovada en disco (por defecto true)",
+          "format": "boolean",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_SESSION_FILE",
+          "description": "Ruta del archivo de sesión",
+          "format": "filepath",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_CONFIG_DIR",
+          "description": "Directorio de configuración (por defecto ~/.config/wallapop-mcp)",
+          "format": "filepath",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_DEBUG",
+          "description": "Activa logs de diagnóstico en stderr (por defecto false)",
+          "format": "boolean",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_API_BASE",
+          "description": "Base de la API de Wallapop (por defecto https://api.wallapop.com)",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "WALLAPOP_WEB_BASE",
+          "description": "Base de la web de Wallapop usada para resolver slugs y canjear la cookie",
+          "format": "string",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

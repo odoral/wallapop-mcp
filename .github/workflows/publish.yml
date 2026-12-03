@@ -1,0 +1,209 @@
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  # El push del tag movido vuelve a disparar este workflow. Si los ficheros ya
+  # tienen la version del tag, no hay nada que publicar y el job se omite.
+  check-version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Comprobar si la version del tag ya esta aplicada
+        id: check
+        run: |
+          set -euo pipefail
+          if [[ ! "${GITHUB_REF:-}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag no valido: ${GITHUB_REF:-} (se esperaba refs/tags/vX.Y.Z)" >&2
+            exit 1
+          fi
+          VERSION="${GITHUB_REF#refs/tags/v}"
+          PKG=$(jq -r '.version' package.json)
+          LOCK=$(jq -r '.packages[""].version' package-lock.json)
+          SERVER=$(jq -r '.packages[0].version' server.json)
+          if [[ "$PKG" == "$VERSION" && "$LOCK" == "$VERSION" && "$SERVER" == "$VERSION" ]]; then
+            echo "La version $VERSION ya esta aplicada en los ficheros; se omite el publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "La version $VERSION no esta aplicada; se continua con el publish."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  publish:
+    needs: check-version
+    if: needs.check-version.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # La autenticacion del registro MCP usa un PAT de GitHub (MCP_GITHUB_TOKEN), no OIDC.
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          # Necesario para calcular el changelog desde el tag anterior.
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      - name: Aplicar versión del tag
+        run: |
+          set -euo pipefail
+          if [[ ! "${GITHUB_REF:-}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag no valido: ${GITHUB_REF:-} (se esperaba refs/tags/vX.Y.Z)" >&2
+            exit 1
+          fi
+          VERSION="${GITHUB_REF#refs/tags/v}"
+          echo "Version del tag: $VERSION"
+          jq --arg v "$VERSION" '.version = $v' package.json > package.json.tmp
+          mv package.json.tmp package.json
+          jq --arg v "$VERSION" '.version = $v | .packages[""].version = $v' package-lock.json > package-lock.json.tmp
+          mv package-lock.json.tmp package-lock.json
+          jq --arg v "$VERSION" '.version = $v | .packages[0].version = $v' server.json > server.json.tmp
+          mv server.json.tmp server.json
+
+      - name: Fijar la version en un commit y mover el tag
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF#refs/tags/v}"
+          TAG="${GITHUB_REF#refs/tags/}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json server.json
+          if git diff --cached --quiet; then
+            echo "No hay cambios de version que commitear."
+            exit 0
+          fi
+          git commit -m "chore: fijar version $VERSION desde tag $TAG"
+          git tag -f "$TAG" HEAD
+          git push --force origin "refs/tags/$TAG:refs/tags/$TAG"
+
+      - name: Publicar paquete en npm
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          NAME=$(node -p "require('./package.json').name")
+          if npm view --prefer-online "${NAME}@${VERSION}" version >/dev/null 2>&1; then
+            echo "La version $VERSION ya esta publicada en npm; se omite npm publish."
+          else
+            npm publish --access public
+          fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Esperar a que npm sirva la version publicada
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          NAME=$(node -p "require('./package.json').name")
+          for attempt in $(seq 1 30); do
+            if npm view --prefer-online "${NAME}@${VERSION}" version >/dev/null 2>&1; then
+              echo "Version $VERSION disponible en npm (intento $attempt)."
+              exit 0
+            fi
+            echo "Esperando a que npm sirva $VERSION (intento $attempt/30)..."
+            sleep 10
+          done
+          echo "npm no sirvio la version $VERSION tras 5 minutos" >&2
+          exit 1
+
+      - name: Instalar gettext-base (envsubst)
+        run: |
+          if command -v sudo >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y gettext-base
+          else
+            apt-get update
+            apt-get install -y gettext-base
+          fi
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Descargar y verificar mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Validar server.json
+        run: ./mcp-publisher validate server.json
+
+      - name: Autenticar en el registro de MCP
+        env:
+          MCP_GITHUB_TOKEN: ${{ secrets.MCP_GITHUB_TOKEN }}
+        run: ./mcp-publisher login github --token "$MCP_GITHUB_TOKEN"
+
+      - name: Publicar en el registro de MCP
+        run: ./mcp-publisher publish
+
+      - name: Crear release en GitHub con el changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF#refs/tags/}"
+          # Ultimo tag de version anterior al actual (orden semver).
+          PREV_TAG=$(git tag --list 'v*' --sort=v:refname \
+            | awk -v cur="$TAG" '$0 == cur { found = 1; exit } { prev = $0 } END { if (found) print prev }')
+          if [[ -n "$PREV_TAG" ]]; then
+            echo "Tag previo: $PREV_TAG"
+            RANGE="${PREV_TAG}..${GITHUB_SHA}"
+            HEADER="Cambios desde \`${PREV_TAG}\`"
+            COMPARE="**Comparar cambios completos:** https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${TAG}"
+          else
+            echo "No hay un tag previo; se usa el historial completo."
+            RANGE="${GITHUB_SHA}"
+            HEADER="Primera release"
+            COMPARE=""
+          fi
+          CHANGES=$(git log --no-merges --pretty=format:'- %s (%h)' "$RANGE")
+          if [[ -z "$CHANGES" ]]; then
+            CHANGES="- Sin cambios de código."
+          fi
+          NOTES=$(printf '%s\n\n%s\n' "$HEADER" "$CHANGES")
+          if [[ -n "$COMPARE" ]]; then
+            NOTES=$(printf '%s\n\n%s\n' "$NOTES" "$COMPARE")
+          fi
+          PRERELEASE=()
+          if [[ "$TAG" == *-* ]]; then
+            PRERELEASE=(--prerelease)
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "La release $TAG ya existe; se actualizan las notas."
+            gh release edit "$TAG" --title "$TAG" --notes "$NOTES" "${PRERELEASE[@]}"
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes "$NOTES" "${PRERELEASE[@]}"
+          fi
