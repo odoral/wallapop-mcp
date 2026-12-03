@@ -1,0 +1,14 @@
+version: 2
+
+secret:
+  # Estas claves son constantes públicas que la web de Wallapop incrusta en el
+  # cliente. No son credenciales de este proyecto y no permiten acceder a una
+  # cuenta: la firma HMAC se calcula en el navegador y las claves de PubNub son
+  # las del canal público del chat web.
+  ignored_matches:
+    - name: Clave pública de firma HMAC de Wallapop
+      match: Tm93IHRoYXQgeW91J3ZlIGZvdW5kIHRoaXMsIGFyZSB5b3UgcmVhZHkgdG8gam9pbiB1cz8gam9ic0B3YWxsYXBvcC5jb20=
+    - name: Clave pública de PubNub de Wallapop (publish)
+      match: pub-c-255dc549-86f5-4abd-8b9e-921d5a02fde7
+    - name: Clave pública de PubNub de Wallapop (subscribe)
+      match: sub-c-89405e27-d4df-4d87-aca1-d6e9118f0a0d
