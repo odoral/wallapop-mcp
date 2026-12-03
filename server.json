@@ -3,12 +3,12 @@
   "name": "io.github.odoral/wallapop-mcp",
   "title": "Wallapop MCP",
   "description": "Servidor MCP (stdio) no oficial para buscar y operar con Wallapop",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@odoral/wallapop-mcp",
-      "version": "0.1.0",
+      "version": "0.0.1",
       "transport": {
         "type": "stdio"
       },

@@ -1,6 +1,6 @@
 {
   "name": "@odoral/wallapop-mcp",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "Servidor MCP (Model Context Protocol) no oficial para buscar y operar con Wallapop a través de su API",
   "mcpName": "io.github.odoral/wallapop-mcp",
   "license": "MIT",
